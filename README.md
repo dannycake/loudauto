@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.png" width="128" alt="LOUDAUTO's logo: a green skunk in headphones"></p>
+
 # LOUDAUTO
 
 A small, fast Spotify player for Linux, written in Rust. Playback is Spotify's own, lossless
