@@ -1,0 +1,8 @@
+{
+  "t": "Soloist",
+  "c": {
+    "t": "Reconnecting",
+    "attempt": 2,
+    "retry_in_ms": 2000
+  }
+}

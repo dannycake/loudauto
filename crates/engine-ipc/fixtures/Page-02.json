@@ -1,0 +1,38 @@
+{
+  "t": "Search",
+  "c": {
+    "tracks": [
+      {
+        "uri": "spotify:track:t",
+        "uid": "u1",
+        "title": "nerve",
+        "artists": [
+          {
+            "uri": "spotify:artist:a",
+            "name": "2hollis"
+          }
+        ],
+        "album": null,
+        "duration_ms": 150000,
+        "images": [],
+        "added_at": "2025-07-29T15:40:21Z"
+      }
+    ],
+    "artists": [],
+    "albums": [
+      {
+        "uri": "spotify:album:b",
+        "kind": "Album",
+        "title": "boy",
+        "subtitle": "2hollis",
+        "images": [
+          {
+            "url": "https://i.scdn.co/image/c",
+            "width": 300
+          }
+        ]
+      }
+    ],
+    "playlists": []
+  }
+}

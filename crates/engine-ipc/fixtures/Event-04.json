@@ -1,0 +1,8 @@
+{
+  "t": "Session",
+  "c": {
+    "t": "Lost",
+    "retry_in_ms": 5000,
+    "reason": "dns"
+  }
+}

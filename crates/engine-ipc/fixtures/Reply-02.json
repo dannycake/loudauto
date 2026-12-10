@@ -1,0 +1,7 @@
+{
+  "t": "Liked",
+  "c": {
+    "uri": "spotify:track:t",
+    "liked": true
+  }
+}

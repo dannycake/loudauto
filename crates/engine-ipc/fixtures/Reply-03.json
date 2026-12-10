@@ -1,0 +1,8 @@
+{
+  "t": "LikedState",
+  "c": [
+    true,
+    false,
+    null
+  ]
+}

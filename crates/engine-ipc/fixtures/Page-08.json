@@ -1,0 +1,22 @@
+{
+  "t": "Sidebar",
+  "c": [
+    {
+      "FolderStart": {
+        "id": "f",
+        "name": "Folder"
+      }
+    },
+    {
+      "Playlist": {
+        "uri": "spotify:playlist:p",
+        "name": "Main"
+      }
+    },
+    {
+      "FolderEnd": {
+        "id": "f"
+      }
+    }
+  ]
+}

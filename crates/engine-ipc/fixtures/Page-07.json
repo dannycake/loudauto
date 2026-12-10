@@ -1,0 +1,17 @@
+{
+  "t": "Recents",
+  "c": [
+    {
+      "uri": "spotify:album:b",
+      "kind": "Album",
+      "title": "boy",
+      "subtitle": "2hollis",
+      "images": [
+        {
+          "url": "https://i.scdn.co/image/c",
+          "width": 300
+        }
+      ]
+    }
+  ]
+}

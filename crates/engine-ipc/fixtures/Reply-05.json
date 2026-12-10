@@ -1,0 +1,13 @@
+{
+  "t": "Lyrics",
+  "c": {
+    "synced": true,
+    "provider": "MusixMatch",
+    "lines": [
+      {
+        "start_ms": 1200,
+        "words": "words"
+      }
+    ]
+  }
+}

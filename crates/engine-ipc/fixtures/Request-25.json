@@ -1,0 +1,7 @@
+{
+  "t": "SetSetting",
+  "c": {
+    "t": "Autostart",
+    "c": false
+  }
+}

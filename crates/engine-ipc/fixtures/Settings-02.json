@@ -1,0 +1,5 @@
+{
+  "volume": 100,
+  "output_device": "null-sink",
+  "autostart": false
+}

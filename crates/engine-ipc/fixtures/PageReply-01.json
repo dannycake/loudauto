@@ -1,0 +1,30 @@
+{
+  "page": {
+    "t": "Home",
+    "c": {
+      "greeting": "Good evening",
+      "sections": [
+        {
+          "title": "Recents",
+          "cards": [
+            {
+              "uri": "spotify:album:b",
+              "kind": "Album",
+              "title": "boy",
+              "subtitle": "2hollis",
+              "images": [
+                {
+                  "url": "https://i.scdn.co/image/c",
+                  "width": 300
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "fetched_at_ms": 1762400000000,
+  "stale": true,
+  "error": "Spotify didn't answer in 15 s."
+}

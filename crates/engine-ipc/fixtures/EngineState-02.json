@@ -1,0 +1,41 @@
+{
+  "player": {
+    "track": null,
+    "status": "Stopped",
+    "active_here": false,
+    "context_uri": null,
+    "position": null,
+    "volume": 0,
+    "shuffle": false,
+    "repeat": "Off",
+    "actions": {
+      "play": false,
+      "pause": false,
+      "skip_next": false,
+      "skip_prev": false,
+      "seek": false,
+      "shuffle": false,
+      "set_repeat": false,
+      "add_to_queue": false
+    },
+    "liked": null,
+    "quality": null
+  },
+  "queue": [],
+  "soloist": {
+    "t": "Starting"
+  },
+  "session": {
+    "t": "Connecting"
+  },
+  "login": {
+    "t": "Needed"
+  },
+  "settings": {
+    "volume": 40,
+    "output_device": null,
+    "autostart": true
+  },
+  "username": null,
+  "soloist_expires_in_days": null
+}

@@ -1,0 +1,9 @@
+{
+  "t": "LikedState",
+  "c": {
+    "uris": [
+      "spotify:track:t",
+      "spotify:track:u"
+    ]
+  }
+}

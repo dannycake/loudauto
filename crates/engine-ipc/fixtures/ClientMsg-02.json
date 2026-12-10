@@ -1,0 +1,7 @@
+{
+  "t": "Hello",
+  "version": 2,
+  "role": {
+    "t": "Cli"
+  }
+}

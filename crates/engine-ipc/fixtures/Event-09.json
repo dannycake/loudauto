@@ -1,0 +1,8 @@
+{
+  "t": "Settings",
+  "c": {
+    "volume": 40,
+    "output_device": null,
+    "autostart": true
+  }
+}

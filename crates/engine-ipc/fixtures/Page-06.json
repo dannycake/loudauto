@@ -1,0 +1,23 @@
+{
+  "t": "Liked",
+  "c": {
+    "total": 1,
+    "tracks": [
+      {
+        "uri": "spotify:track:t",
+        "uid": "u1",
+        "title": "nerve",
+        "artists": [
+          {
+            "uri": "spotify:artist:a",
+            "name": "2hollis"
+          }
+        ],
+        "album": null,
+        "duration_ms": 150000,
+        "images": [],
+        "added_at": "2025-07-29T15:40:21Z"
+      }
+    ]
+  }
+}

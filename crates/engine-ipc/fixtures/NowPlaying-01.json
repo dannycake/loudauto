@@ -1,0 +1,15 @@
+{
+  "uri": "spotify:track:t",
+  "title": "nerve",
+  "artists": [
+    "2hollis"
+  ],
+  "artist_uris": [
+    "spotify:artist:a"
+  ],
+  "album": "boy",
+  "album_uri": "spotify:album:b",
+  "duration_ms": 150000,
+  "cover_url": "https://i.scdn.co/image/x",
+  "explicit": true
+}

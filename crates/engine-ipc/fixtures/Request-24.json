@@ -1,0 +1,7 @@
+{
+  "t": "SetSetting",
+  "c": {
+    "t": "OutputDevice",
+    "c": null
+  }
+}

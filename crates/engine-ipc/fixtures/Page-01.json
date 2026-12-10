@@ -1,0 +1,25 @@
+{
+  "t": "Home",
+  "c": {
+    "greeting": "Good evening",
+    "sections": [
+      {
+        "title": "Recents",
+        "cards": [
+          {
+            "uri": "spotify:album:b",
+            "kind": "Album",
+            "title": "boy",
+            "subtitle": "2hollis",
+            "images": [
+              {
+                "url": "https://i.scdn.co/image/c",
+                "width": 300
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

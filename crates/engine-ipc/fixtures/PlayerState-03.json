@@ -1,0 +1,44 @@
+{
+  "track": {
+    "uri": "spotify:track:t",
+    "title": "nerve",
+    "artists": [
+      "2hollis"
+    ],
+    "artist_uris": [
+      "spotify:artist:a"
+    ],
+    "album": "boy",
+    "album_uri": "spotify:album:b",
+    "duration_ms": 150000,
+    "cover_url": "https://i.scdn.co/image/x",
+    "explicit": true
+  },
+  "status": "Buffering",
+  "active_here": true,
+  "context_uri": "spotify:playlist:p",
+  "position": {
+    "position_ms": 1000,
+    "timestamp_ms": 1762400000000,
+    "speed": 1.0
+  },
+  "volume": 40,
+  "shuffle": true,
+  "repeat": "Context",
+  "actions": {
+    "play": false,
+    "pause": true,
+    "skip_next": false,
+    "skip_prev": false,
+    "seek": true,
+    "shuffle": false,
+    "set_repeat": false,
+    "add_to_queue": false
+  },
+  "liked": false,
+  "quality": {
+    "codec": "flac",
+    "bitrate_bps": 1411000,
+    "sample_rate_hz": 44100
+  }
+}

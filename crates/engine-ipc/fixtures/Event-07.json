@@ -1,0 +1,10 @@
+{
+  "t": "Notice",
+  "c": {
+    "id": 3,
+    "level": {
+      "t": "Info"
+    },
+    "text": "Switched the player to lossless; it restarted once."
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "t": "Page",
+  "c": {
+    "req": {
+      "t": "Search",
+      "query": "hollis"
+    },
+    "prefetch": true
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "t": "Reply",
+  "c": {
+    "id": 9,
+    "result": {
+      "Err": "Couldn't like: 500"
+    }
+  }
+}

@@ -7,6 +7,10 @@
 //! structs the fields sit beside the tag; the rest put them under `"c"` (serde's adjacent
 //! tagging), since a variant wrapping a list, an option, a scalar or another tagged enum
 //! can't share an object with the tag.
+//!
+//! The golden JSON in `crates/engine-ipc/fixtures` is what these types write; the iPhone app
+//! (`loudauto-ios`) checks its Swift mirror, `Proto.swift`, against those files. The test
+//! `protocol_fixtures_are_current` fails until they are rewritten after a change here.
 
 use playback::{
     command::Repeat,
@@ -861,6 +865,268 @@ mod tests {
         let mut paused = player();
         paused.status = PlayStatus::Paused;
         assert_eq!(paused.halted(1_762_400_005_000), paused);
+    }
+
+    /// The committed fixtures, under the workspace root.
+    const PROTOCOL_FIXTURES: &str = "crates/engine-ipc/fixtures";
+
+    fn workspace() -> std::path::PathBuf {
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+    }
+
+    /// Writes the fixtures into `$LOUDAUTO_FIXTURES` (relative to the workspace root; the
+    /// committed ones are in `PROTOCOL_FIXTURES`). A no-op unless the variable is set.
+    #[test]
+    fn write_protocol_fixtures() {
+        let Some(dir) = std::env::var_os("LOUDAUTO_FIXTURES") else {
+            return;
+        };
+        write_fixtures(&workspace().join(dir));
+    }
+
+    /// The committed fixtures are what this file writes today: a protocol change that doesn't
+    /// rewrite them fails here (and then needs loudauto-ios's `Proto.swift` updated too).
+    #[test]
+    fn protocol_fixtures_are_current() {
+        let fresh = tempfile::tempdir().unwrap();
+        write_fixtures(fresh.path());
+        let committed = workspace().join(PROTOCOL_FIXTURES);
+        let files = |dir: &std::path::Path| -> std::collections::BTreeMap<String, String> {
+            std::fs::read_dir(dir)
+                .unwrap()
+                .map(|entry| entry.unwrap().path())
+                .filter(|path| is_fixture_name(path))
+                .map(|path| {
+                    let name = path.file_name().unwrap().to_string_lossy().into_owned();
+                    (name, std::fs::read_to_string(&path).unwrap())
+                })
+                .collect()
+        };
+        let (want, have) = (files(fresh.path()), files(&committed));
+        let names =
+            |m: &std::collections::BTreeMap<String, String>| m.keys().cloned().collect::<Vec<_>>();
+        assert_eq!(
+            names(&have),
+            names(&want),
+            "{PROTOCOL_FIXTURES} is out of date: rerun with LOUDAUTO_FIXTURES={PROTOCOL_FIXTURES}"
+        );
+        for (name, json) in &want {
+            assert!(
+                have[name] == *json,
+                "{PROTOCOL_FIXTURES}/{name} is out of date: rerun with LOUDAUTO_FIXTURES={PROTOCOL_FIXTURES}"
+            );
+        }
+    }
+
+    /// `<Type>-<NN>.json`: the only files `write_fixtures` writes, and so the only ones it deletes.
+    fn is_fixture_name(path: &std::path::Path) -> bool {
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            return false;
+        };
+        let Some((ty, rest)) = name
+            .strip_suffix(".json")
+            .and_then(|stem| stem.rsplit_once('-'))
+        else {
+            return false;
+        };
+        !ty.is_empty()
+            && ty.chars().all(|c| c.is_ascii_alphanumeric())
+            && ty.starts_with(|c: char| c.is_ascii_uppercase())
+            && rest.len() == 2
+            && rest.chars().all(|c| c.is_ascii_digit())
+    }
+
+    #[test]
+    fn only_fixture_names_are_deleted() {
+        for name in ["Event-01.json", "ServerMsg-13.json"] {
+            assert!(is_fixture_name(std::path::Path::new(name)), "{name}");
+        }
+        for name in [
+            "notes.json",
+            "Event-1.json",
+            "Event-001.json",
+            "event-01.json",
+            "Event-01.txt",
+            "Event-ab.json",
+            "-01.json",
+        ] {
+            assert!(!is_fixture_name(std::path::Path::new(name)), "{name}");
+        }
+    }
+
+    /// One JSON file per value, `<Type>-<NN>.json`, in `dir`: loudauto-ios's tests decode
+    /// them, so its Swift mirror of these types is checked against what serde really writes.
+    fn write_fixtures(dir: &std::path::Path) {
+        let dir = dir.to_path_buf();
+        std::fs::create_dir_all(&dir).unwrap();
+        // Rewritten whole, so a variant that's gone leaves no file behind; only files the
+        // writer itself names are deleted.
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if is_fixture_name(&path) {
+                std::fs::remove_file(path).unwrap();
+            }
+        }
+        fn write<T: Serialize>(dir: &std::path::Path, name: &str, values: &[T]) {
+            for (i, value) in values.iter().enumerate() {
+                let json = serde_json::to_string_pretty(value).unwrap();
+                std::fs::write(dir.join(format!("{name}-{:02}.json", i + 1)), json + "\n").unwrap();
+            }
+        }
+
+        let nothing_playing = PlayerState {
+            track: None,
+            status: PlayStatus::Stopped,
+            active_here: false,
+            context_uri: None,
+            position: None,
+            volume: 0,
+            shuffle: false,
+            repeat: Repeat::Off,
+            actions: Actions::default(),
+            liked: None,
+            quality: None,
+        };
+        let statuses = [
+            PlayStatus::Playing,
+            PlayStatus::Paused,
+            PlayStatus::Buffering,
+            PlayStatus::Stopped,
+            PlayStatus::Other("odd".into()),
+        ];
+        let mut players: Vec<PlayerState> = statuses
+            .into_iter()
+            .map(|status| PlayerState { status, ..player() })
+            .collect();
+        players.push(nothing_playing.clone());
+        let bare_track = NowPlaying {
+            uri: "spotify:track:t".into(),
+            title: "".into(),
+            artists: vec![],
+            artist_uris: vec![],
+            album: None,
+            album_uri: None,
+            duration_ms: None,
+            cover_url: None,
+            explicit: false,
+        };
+        let fresh = PageReply {
+            page: Page::Recents(vec![]),
+            fetched_at_ms: 1_762_400_000_000,
+            stale: false,
+            error: None,
+        };
+        let logged_out = EngineState {
+            player: nothing_playing,
+            queue: vec![],
+            soloist: SoloistHealth::Starting,
+            session: SessionHealth::Connecting,
+            login: LoginStep::Needed,
+            settings: settings(),
+            username: None,
+            soloist_expires_in_days: None,
+        };
+        // Beyond `pages()`: every card kind, and a sidebar row of a kind with no page.
+        let mut all_pages = pages();
+        all_pages.push(Page::Recents(
+            [
+                CardKind::Album,
+                CardKind::Playlist,
+                CardKind::Artist,
+                CardKind::Track,
+                CardKind::Other,
+            ]
+            .into_iter()
+            .map(|kind| Card { kind, ..card() })
+            .collect(),
+        ));
+        all_pages.push(Page::Sidebar(vec![RootEntry::Other {
+            uri: "spotify:x".into(),
+        }]));
+        let mut all_requests = requests();
+        all_requests.push(Request::SetSetting(Setting::OutputDevice(None)));
+        all_requests.push(Request::SetSetting(Setting::Autostart(false)));
+        all_requests.push(Request::SetRepeat { mode: Repeat::Off });
+
+        write(
+            &dir,
+            "ClientMsg",
+            &[
+                ClientMsg::Hello {
+                    version: crate::PROTOCOL_VERSION,
+                    role: Role::Window,
+                },
+                ClientMsg::Hello {
+                    version: crate::PROTOCOL_VERSION,
+                    role: Role::Cli,
+                },
+                ClientMsg::Request {
+                    id: 7,
+                    req: Request::Seek {
+                        position_ms: 61_000,
+                    },
+                },
+            ],
+        );
+        write(
+            &dir,
+            "ServerMsg",
+            &[
+                ServerMsg::Welcome {
+                    version: crate::PROTOCOL_VERSION,
+                    state: Box::new(state()),
+                },
+                ServerMsg::Reply {
+                    id: 7,
+                    result: Ok(Reply::Ok),
+                },
+                ServerMsg::Reply {
+                    id: 9,
+                    result: Err("Couldn't like: 500".into()),
+                },
+                ServerMsg::Event(Event::LikedSetReady),
+            ],
+        );
+        write(&dir, "Request", &all_requests);
+        write(&dir, "Reply", &replies());
+        write(&dir, "PageRequest", &page_requests());
+        write(&dir, "Page", &all_pages);
+        write(&dir, "PageReply", &[page_reply(pages().remove(0)), fresh]);
+        write(&dir, "Event", &events());
+        write(&dir, "EngineState", &[state(), logged_out]);
+        write(&dir, "PlayerState", &players);
+        write(&dir, "NowPlaying", &[track(), bare_track]);
+        write(&dir, "SoloistHealth", &soloist_healths());
+        write(&dir, "SessionHealth", &session_healths());
+        write(&dir, "LoginStep", &login_steps());
+        write(
+            &dir,
+            "Notice",
+            &[
+                Notice {
+                    id: 3,
+                    level: Level::Info,
+                    text: "Switched the player to lossless; it restarted once.".into(),
+                },
+                Notice {
+                    id: 4,
+                    level: Level::Error,
+                    text: "Couldn't like: 500".into(),
+                },
+            ],
+        );
+        write(
+            &dir,
+            "Settings",
+            &[
+                settings(),
+                Settings {
+                    volume: 100,
+                    output_device: Some("null-sink".into()),
+                    autostart: false,
+                },
+            ],
+        );
     }
 
     #[test]

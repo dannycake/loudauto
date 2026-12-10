@@ -110,6 +110,9 @@ python3 bench/bench.py --track spotify:track:<id> --runs 5 --play-runs 3 --out b
 
 ## How it works
 
+The iPhone app lives in [loudauto-ios](https://github.com/dannycake/loudauto-ios) and builds on
+these crates.
+
 ```text
  loudauto (the window, egui)  ─┐
  loudauto-cli                 ─┼─ engine-ipc ─ loudautod (the engine) ─┬─ Spotify Soloist ─ PipeWire
@@ -301,6 +304,7 @@ poking at Soloist directly.
 ```sh
 cargo test --workspace                     # offline: no account, no Soloist
 cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace --all-features      # also the embedding (in-process) code loudauto-ios uses
 LOUDAUTO_LIVE=1 cargo test -p spot-core --test live -- --test-threads=1   # live, after logging in
 ```
 
