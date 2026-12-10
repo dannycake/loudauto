@@ -21,6 +21,10 @@ pub struct NowPlaying {
     pub album_uri: Option<String>,
     pub duration_ms: Option<u64>,
     pub cover_url: Option<String>,
+    /// Rated explicit (Soloist's `content_ratings` has `explicit`). Defaults to false, so an older
+    /// engine's track, without it, still decodes.
+    #[serde(default)]
+    pub explicit: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -134,6 +138,10 @@ pub fn now_playing(item: &Entity) -> NowPlaying {
         album_uri: d.parent.as_ref().map(|p| p.entity.uri.clone()),
         duration_ms: d.playback.as_ref().and_then(|p| p.duration_ms),
         cover_url,
+        explicit: d
+            .playback
+            .as_ref()
+            .is_some_and(|p| p.content_ratings.iter().any(|r| r == "explicit")),
     }
 }
 
@@ -297,6 +305,7 @@ mod tests {
                 cover_url: Some(
                     "https://i.scdn.co/image/ab67616d0000b273ab0d83b752dcf9f2a7ddd51b".into()
                 ),
+                explicit: false,
             })
         );
         assert_eq!(events[2], PlaybackEvent::Status(PlayStatus::Playing));
@@ -452,6 +461,7 @@ mod tests {
                     album_uri: None,
                     duration_ms: None,
                     cover_url: None,
+                    explicit: false,
                 }),
                 PlaybackEvent::Status(PlayStatus::Playing),
                 PlaybackEvent::Position(Position {
@@ -557,6 +567,7 @@ mod tests {
                     album_uri: None,
                     duration_ms: None,
                     cover_url: None,
+                    explicit: false,
                 }),
             ]
         );
@@ -594,6 +605,29 @@ mod tests {
         };
         assert_eq!(np.artists, ["B"]);
         assert_eq!(np.artist_uris, ["spotify:artist:b"]);
+    }
+
+    fn track_of(playback: &str) -> NowPlaying {
+        let text = format!(
+            r#"{{"type":"track_changed","item":{{"uri":"spotify:track:t","decorations":{{{playback}}}}}}}"#
+        );
+        let events = events_of(&text);
+        let [PlaybackEvent::Track(np)] = &events[..] else {
+            panic!("{events:?}");
+        };
+        np.clone()
+    }
+
+    #[test]
+    fn explicit_from_content_ratings() {
+        let rated =
+            |labels: &str| track_of(&format!(r#""playback":{{"content_ratings":{labels}}}"#));
+        assert!(rated(r#"["explicit"]"#).explicit);
+        assert!(rated(r#"["south_korea_19","explicit"]"#).explicit);
+        assert!(!rated("[]").explicit);
+        assert!(!rated(r#"["south_korea_19"]"#).explicit);
+        assert!(!track_of(r#""playback":{"duration_ms":1}"#).explicit);
+        assert!(!track_of("").explicit);
     }
 
     fn roundtrip<T>(value: T)

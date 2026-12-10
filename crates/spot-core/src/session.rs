@@ -1,5 +1,7 @@
-//! Logging in. Always with Spotify's desktop client ID (`SessionConfig::default()`):
-//! sessions built on any other client ID fail login5 since 2026-08-10.
+//! Logging in. Always with Spotify's desktop client ID ([`desktop_config`]): sessions built
+//! on any other client ID fail login5 since 2026-08-10. librespot's own default is that ID
+//! only on desktop OSes; on iOS it is the iOS client's, whose device-code flow refuses the
+//! desktop's scopes (`invalid_scope`).
 
 use std::{
     path::PathBuf,
@@ -103,6 +105,17 @@ pub fn is_auth_rejection(err: &Error) -> bool {
         && !err.error.to_string().contains("Try another access point")
 }
 
+/// Spotify's desktop client ID (librespot's `KEYMASTER_CLIENT_ID`, which it keeps private).
+const DESKTOP_CLIENT_ID: &str = "65b708073fc0480ea92a077233ca87bd";
+
+/// librespot's session defaults, with the desktop client ID whatever the OS.
+pub fn desktop_config() -> SessionConfig {
+    SessionConfig {
+        client_id: DESKTOP_CLIENT_ID.to_string(),
+        ..SessionConfig::default()
+    }
+}
+
 /// Connect with the stored login. Clears the store only when the stored login is
 /// unusable (corrupt, or rejected by Spotify), never on a network failure.
 pub async fn connect_stored(store: &dyn CredentialStore) -> Result<Session> {
@@ -113,7 +126,7 @@ pub async fn connect_stored(store: &dyn CredentialStore) -> Result<Session> {
         store.clear().await?;
         return Err(SpotError::CorruptCredentials);
     };
-    let session = new_session(SessionConfig::default())?;
+    let session = new_session(desktop_config())?;
     match session.connect(credentials, false).await {
         Ok(()) => Ok(session),
         Err(e) if is_auth_rejection(&e) => {
@@ -130,7 +143,7 @@ pub async fn pair(
     store: &dyn CredentialStore,
     on_prompt: impl FnOnce(&PairPrompt) + Send,
 ) -> Result<Session> {
-    let config = SessionConfig::default();
+    let config = desktop_config();
     let client = DeviceAuthClientBuilder::new(&config.client_id, SCOPES.to_vec())
         .build()
         .map_err(pairing_err)?;
@@ -217,6 +230,16 @@ mod tests {
         // librespot @99b6088 AuthenticationError::LoginFailed(TryAnotherAP) display text.
         let e = Error::permission_denied("Login failed with reason: Try another access point");
         assert!(!is_auth_rejection(&e));
+    }
+
+    /// librespot's default is the iOS client ID on iOS, whose device-code flow refuses
+    /// these scopes (`invalid_scope`): the config must name the desktop one everywhere.
+    #[test]
+    fn sessions_use_the_desktop_client_id_on_every_os() {
+        assert_eq!(
+            desktop_config().client_id,
+            "65b708073fc0480ea92a077233ca87bd"
+        );
     }
 
     #[test]

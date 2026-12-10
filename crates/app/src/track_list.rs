@@ -774,6 +774,7 @@ mod tests {
                 album_uri: None,
                 duration_ms: None,
                 cover_url: None,
+                explicit: false,
             }),
             status: PlayStatus::Playing,
             active_here: true,

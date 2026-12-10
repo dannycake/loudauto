@@ -290,6 +290,7 @@ mod tests {
                 album_uri: Some("spotify:album:b".into()),
                 duration_ms: Some(230_526),
                 cover_url: None,
+                explicit: false,
             }),
             status: PlayStatus::Playing,
             active_here: true,

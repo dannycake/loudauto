@@ -377,6 +377,7 @@ mod tests {
             album_uri: Some("spotify:album:b".into()),
             duration_ms: Some(150_000),
             cover_url: Some("https://i.scdn.co/image/x".into()),
+            explicit: true,
         }
     }
 
@@ -729,6 +730,21 @@ mod tests {
             roundtrip(&req);
             roundtrip(&ClientMsg::Request { id: id as u64, req });
         }
+    }
+
+    /// An older engine's track, without `explicit`, still decodes: not explicit.
+    #[test]
+    fn track_without_explicit_decodes() {
+        let mut json = serde_json::to_value(track()).unwrap();
+        json.as_object_mut().unwrap().remove("explicit");
+        let decoded: NowPlaying = serde_json::from_value(json).unwrap();
+        assert_eq!(
+            decoded,
+            NowPlaying {
+                explicit: false,
+                ..track()
+            }
+        );
     }
 
     #[test]

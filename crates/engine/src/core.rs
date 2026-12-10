@@ -346,6 +346,7 @@ mod tests {
             album_uri: Some("spotify:album:b".into()),
             duration_ms: Some(150_000),
             cover_url: Some("https://i.scdn.co/image/x".into()),
+            explicit: false,
         }
     }
 

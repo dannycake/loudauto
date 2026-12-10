@@ -827,6 +827,7 @@ mod tests {
             album_uri: None,
             duration_ms: None,
             cover_url: None,
+            explicit: false,
         }
     }
 
@@ -909,6 +910,7 @@ mod tests {
             album_uri: None,
             duration_ms: Some(158_000),
             cover_url: None,
+            explicit: false,
         });
         assert_eq!(
             event_line(&track).as_deref(),

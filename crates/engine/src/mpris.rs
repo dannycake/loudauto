@@ -571,6 +571,7 @@ mod tests {
             album_uri: Some("spotify:album:b".into()),
             duration_ms: Some(230_526),
             cover_url: Some(COVER_640.into()),
+            explicit: false,
         }
     }
 

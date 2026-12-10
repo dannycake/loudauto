@@ -353,6 +353,7 @@ mod tests {
             album_uri: Some("spotify:album:21b4cDNse2AMpj94ykfuON".into()),
             duration_ms: Some(150_000),
             cover_url: None,
+            explicit: false,
         }
     }
 

@@ -93,6 +93,9 @@ pub struct EntityRef {
 pub struct PlaybackInfo {
     #[serde(default, deserialize_with = "lenient")]
     pub duration_ms: Option<u64>,
+    /// Content rating labels when known, such as `explicit` or `south_korea_19`.
+    #[serde(default, deserialize_with = "lenient_vec")]
+    pub content_ratings: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]

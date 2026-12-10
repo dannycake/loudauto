@@ -755,6 +755,7 @@ mod tests {
             album_uri: Some("spotify:album:census".into()),
             duration_ms: Some(150_000),
             cover_url: Some(format!("https://i.scdn.co/image/{title}")),
+            explicit: false,
         }
     }
 

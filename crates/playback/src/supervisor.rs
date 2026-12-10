@@ -32,14 +32,14 @@ use crate::{
 };
 
 /// Lines of Soloist output kept for error messages.
-const TAIL_LINES: usize = 20;
+pub(crate) const TAIL_LINES: usize = 20;
 const POLL: Duration = Duration::from_millis(50);
 /// How long a stopped Soloist gets before SIGKILL.
 const STOP_GRACE: Duration = Duration::from_secs(5);
 /// How long the pumps get, once Soloist has ended, to copy what is left in its pipes.
 const DRAIN: Duration = Duration::from_secs(1);
 
-type Tail = Arc<Mutex<VecDeque<String>>>;
+pub(crate) type Tail = Arc<Mutex<VecDeque<String>>>;
 type Log = Arc<tokio::sync::Mutex<tokio::fs::File>>;
 
 /// How long Soloist gets to open its WebSocket.
@@ -126,6 +126,7 @@ impl Supervisor {
         // when the *thread* that spawned the child exits: call this from a long-lived runtime
         // thread, never from `spawn_blocking` (those threads retire when idle).
         // SAFETY: prctl is async-signal-safe and touches no memory shared with the parent.
+        #[cfg(target_os = "linux")]
         unsafe {
             command.pre_exec(|| {
                 nix::sys::prctl::set_pdeathsig(Signal::SIGTERM).map_err(std::io::Error::from)
@@ -266,10 +267,7 @@ async fn own_child(
         let _ = log.lock().await.flush().await;
     }
     let code = status.ok().and_then(|s| s.code());
-    let tail = tail
-        .lock()
-        .map(|t| t.iter().map(String::as_str).collect::<Vec<_>>().join("\n"))
-        .unwrap_or_default();
+    let tail = tail_text(&tail);
     log::debug!("Soloist exited ({code:?})");
     let _ = events.send(PlaybackEvent::Exited {
         code,
@@ -325,22 +323,44 @@ fn pump(
             }
             let text = String::from_utf8_lossy(raw);
             let line = text.strip_suffix('\r').unwrap_or(&text);
-            if let Ok(mut t) = tail.lock() {
-                if t.len() == TAIL_LINES {
-                    t.pop_front();
-                }
-                t.push_back(line.to_string());
-            }
-            if let Some(q) = quality.feed(line) {
-                let _ = events.send(PlaybackEvent::Quality(q));
-            }
-            if let Some(days) = parse_expiry(line) {
-                let _ = events.send(PlaybackEvent::ExpiresInDays(days));
+            push_tail(&tail, line);
+            for event in line_events(&mut quality, line) {
+                let _ = events.send(event);
             }
         }
         // tokio's File writes in the background; land the last line before `Exited`.
         let _ = log.lock().await.flush().await;
     })
+}
+
+/// What one line of Soloist's log says: its stream quality, once a block is complete, and
+/// the days its build has left.
+pub fn line_events(quality: &mut QualityParser, line: &str) -> Vec<PlaybackEvent> {
+    let mut events = Vec::new();
+    if let Some(q) = quality.feed(line) {
+        events.push(PlaybackEvent::Quality(q));
+    }
+    if let Some(days) = parse_expiry(line) {
+        events.push(PlaybackEvent::ExpiresInDays(days));
+    }
+    events
+}
+
+/// Keeps `line` among the last [`TAIL_LINES`].
+pub(crate) fn push_tail(tail: &Tail, line: &str) {
+    if let Ok(mut t) = tail.lock() {
+        if t.len() == TAIL_LINES {
+            t.pop_front();
+        }
+        t.push_back(line.to_string());
+    }
+}
+
+/// The last lines, oldest first, one per line.
+pub(crate) fn tail_text(tail: &Tail) -> String {
+    tail.lock()
+        .map(|t| t.iter().map(String::as_str).collect::<Vec<_>>().join("\n"))
+        .unwrap_or_default()
 }
 
 /// Map a Soloist exit code: 10 means the build expired.

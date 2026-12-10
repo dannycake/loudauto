@@ -1325,6 +1325,7 @@ mod tests {
             album_uri: Some(BOY.into()),
             duration_ms: Some(150_000),
             cover_url: Some("https://i.scdn.co/image/nerve".into()),
+            explicit: false,
         }
     }
 

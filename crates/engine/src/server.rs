@@ -357,6 +357,7 @@ mod tests {
             album_uri: None,
             duration_ms: Some(150_000),
             cover_url: None,
+            explicit: false,
         }
     }
 

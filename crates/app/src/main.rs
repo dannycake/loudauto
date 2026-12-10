@@ -1060,6 +1060,7 @@ mod tests {
             album_uri: None,
             duration_ms: Some(150_000),
             cover_url: None,
+            explicit: false,
         }];
         let mut harness = Harness::builder()
             .with_size(egui::vec2(1400.0, 800.0))
@@ -1128,6 +1129,7 @@ mod tests {
             album_uri: Some("spotify:album:boy".into()),
             duration_ms: Some(150_000),
             cover_url: None,
+            explicit: false,
         };
         let mut state = engine_state();
         state.player.track = Some(nerve.clone());
@@ -1210,6 +1212,7 @@ mod tests {
             album_uri: None,
             duration_ms: Some(150_000),
             cover_url: None,
+            explicit: false,
         };
         let mut state = engine_state();
         state.player.track = Some(track("spotify:track:nerve", "nerve"));
@@ -1290,6 +1293,7 @@ mod tests {
             album_uri: None,
             duration_ms: None,
             cover_url: None,
+            explicit: false,
         });
         let w = harness.state_mut();
         w.shell
@@ -1579,6 +1583,7 @@ mod tests {
             album_uri: None,
             duration_ms: Some(150_000),
             cover_url: None,
+            explicit: false,
         });
         state.player.status = PlayStatus::Playing;
         state.player.actions = Actions {
