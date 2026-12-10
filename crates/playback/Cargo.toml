@@ -6,6 +6,11 @@ rust-version.workspace = true
 license.workspace = true
 description = "Playback for LOUDAUTO: drives Spotify Soloist over its local WebSocket API"
 
+[features]
+# `SoloistBackend::attach`: follow a Soloist already running in this process (an app that
+# hosts it, such as loudauto-ios) instead of supervising a child. Off for the desktop.
+inproc = []
+
 [dependencies]
 log.workspace = true
 serde.workspace = true

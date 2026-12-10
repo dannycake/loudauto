@@ -4,6 +4,8 @@
 
 pub mod core;
 pub mod desktop;
+#[cfg(feature = "embedded")]
+pub mod embedded;
 pub mod engine;
 pub mod heart;
 pub mod hinting;
@@ -23,3 +25,4 @@ pub mod sleep;
 pub mod soloist;
 pub mod tray;
 pub mod window;
+pub mod wire;

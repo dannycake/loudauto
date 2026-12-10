@@ -73,8 +73,17 @@ impl LoginGate {
 /// Broadcast capacity; a slow consumer that falls this far behind sees `Lagged`.
 const EVENT_CAPACITY: usize = 256;
 
+/// What a backend's Soloist is: a child process it supervises, or one already running in
+/// this process (the iPhone app hosts it), which it only follows.
+enum Owner {
+    Process(Supervisor),
+    /// Held for its `Drop`, which stops following Soloist.
+    #[cfg(feature = "inproc")]
+    InProcess(#[allow(dead_code)] crate::inproc::InProcess),
+}
+
 pub struct SoloistBackend {
-    supervisor: Supervisor,
+    owner: Owner,
     client: SoloistClient,
     events: broadcast::Sender<PlaybackEvent>,
     /// Subscribed before Soloist started, for the first `subscribe`: Soloist logs its expiry
@@ -111,7 +120,7 @@ impl SoloistBackend {
         let supervisor = Supervisor::start(&config, &key, events.clone()).await?;
         match SoloistClient::connect(supervisor.ws_port(), events.clone()).await {
             Ok(client) => Ok(SoloistBackend {
-                supervisor,
+                owner: Owner::Process(supervisor),
                 client,
                 events,
                 first: std::sync::Mutex::new(Some(first)),
@@ -123,9 +132,41 @@ impl SoloistBackend {
         }
     }
 
-    /// Stop Soloist; subscribers see its `Exited`.
+    /// Attach to a Soloist already running in this process with `config`'s data dir, its
+    /// stderr going to `log`. Waits up to `START_TIMEOUT` for it to open its WebSocket. As with
+    /// `launch`, the first subscriber also gets what it logged before (`ExpiresInDays`); the
+    /// stream ends with one `Exited` (no code) when its WebSocket closes.
+    #[cfg(feature = "inproc")]
+    pub async fn attach(config: &SoloistConfig, log: &std::path::Path) -> Result<SoloistBackend> {
+        Self::attach_with_timeout(config, log, crate::supervisor::START_TIMEOUT).await
+    }
+
+    /// `attach`, waiting up to `limit` (tests).
+    #[cfg(feature = "inproc")]
+    pub async fn attach_with_timeout(
+        config: &SoloistConfig,
+        log: &std::path::Path,
+        limit: std::time::Duration,
+    ) -> Result<SoloistBackend> {
+        let (events, first) = broadcast::channel(EVENT_CAPACITY);
+        let (client, followers) =
+            crate::inproc::attach(&config.data_dir, log, events.clone(), limit).await?;
+        Ok(SoloistBackend {
+            owner: Owner::InProcess(followers),
+            client,
+            events,
+            first: std::sync::Mutex::new(Some(first)),
+        })
+    }
+
+    /// Stop Soloist; subscribers see its `Exited`. An in-process Soloist lives as long as the
+    /// app: this only stops following it.
     pub async fn shutdown(self) -> Result<()> {
-        self.supervisor.stop().await
+        match self.owner {
+            Owner::Process(supervisor) => supervisor.stop().await,
+            #[cfg(feature = "inproc")]
+            Owner::InProcess(_) => Ok(()),
+        }
     }
 
     async fn send_all(&self, commands: impl IntoIterator<Item = Command>) -> Result<()> {

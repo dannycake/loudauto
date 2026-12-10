@@ -15,41 +15,25 @@ use std::{
 use engine_ipc::{EngineClient, IpcError, Role};
 use log::{info, warn};
 use playback::config::SoloistConfig;
-use spot_core::{
-    creds::SecretServiceStore,
-    library::Library,
-    session::SessionCell,
-    web::{
-        SessionTokens, Web,
-        lanes::{BACKGROUND_GAP, Lanes},
-        registry::HashRegistry,
-    },
-};
+use spot_core::creds::SecretServiceStore;
 use tokio::{
     net::UnixListener,
     signal::unix::{SignalKind, signal},
-    sync::{broadcast, mpsc, watch},
+    sync::mpsc,
 };
 
 use crate::{
-    core::Core,
     desktop::{KwalletKey, LiveDesktop},
-    engine::{Engine, Parts},
-    hinting::Hinting,
     mpris::spawn_mpris,
-    pages::{PageService, WebPageSource},
-    server,
-    session::run_session,
-    settings::{self, Saver},
+    settings,
     shortcut::heart_key,
     sleep::watch_sleep,
-    soloist::run_soloist,
+    soloist::Launcher,
     tray::run_tray,
     window::{self, Launch, WindowLauncher},
+    wire::{self, Platform, Started},
 };
 
-/// Events waiting for the slowest client; past this it is hung up on and reconnects.
-const EVENTS_CAPACITY: usize = 1024;
 /// How long quitting waits for Soloist to stop.
 const SOLOIST_STOP_LIMIT: Duration = Duration::from_secs(15);
 
@@ -104,78 +88,23 @@ pub async fn run(socket: PathBuf) -> Result<(), String> {
     info!("listening on {}", socket.display());
 
     let settings_path = settings::default_path();
-    let settings = settings::load(&settings_path, settings::defaults()).await;
-    let (events, _) = broadcast::channel(EVENTS_CAPACITY);
-
-    // The session: `run_session` is the cell's only writer.
-    let cell = Arc::new(SessionCell::empty());
-    let lanes = Arc::new(Lanes::new(BACKGROUND_GAP));
-    let library = Arc::new(Library::new(cell.clone(), lanes.clone()));
-    let registry = Arc::new(HashRegistry::load(HashRegistry::default_path()).await);
-    let web = Arc::new(Web::new(
-        Arc::new(SessionTokens(cell.clone())),
-        lanes,
-        registry,
-    ));
-    let (hints, hints_rx) = mpsc::channel(16);
-    let (updates, updates_rx) = mpsc::channel(16);
-    tokio::spawn(run_session(
-        cell,
-        Arc::new(SecretServiceStore::SPOTIFY_SESSION),
-        updates,
-        hints_rx,
-    ));
-    let wake = watch_sleep(hints.clone());
-
-    // Soloist, playing into the owner's device.
-    let mut cfg = SoloistConfig::from_env();
-    cfg.pipewire_device = settings.output_device.clone();
-    let (to_core, to_core_rx) = mpsc::channel(256);
-    let (health, health_rx) = watch::channel(engine_ipc::SoloistHealth::Starting);
-    let (soloist, soloist_rx) = mpsc::channel(32);
-    let (notices, notices_rx) = mpsc::channel(8);
-    let soloist_loop = tokio::spawn(run_soloist(
-        cfg,
-        Arc::new(KwalletKey),
-        Arc::new(Hinting::new(web.clone(), hints.clone())),
-        to_core,
-        health,
-        soloist_rx,
-        wake,
-        notices,
-    ));
-
-    // Whether the session is ready: what the pages and the liked set wait for.
-    let (ready, ready_rx) = watch::channel(false);
-    let pages = PageService::new(
-        Arc::new(Hinting::new(
-            WebPageSource::new(web.clone(), library.clone()),
-            hints.clone(),
-        )),
-        PageService::default_dir(),
-        events.clone(),
+    let Started {
+        engine,
+        server,
+        soloist: soloist_loop,
+    } = wire::start(
+        listener,
+        Platform {
+            credentials: Arc::new(SecretServiceStore::SPOTIFY_SESSION),
+            keys: Arc::new(KwalletKey),
+            desktop: Arc::new(LiveDesktop),
+            soloist: SoloistConfig::from_env(),
+            launcher: Launcher::Spawn,
+            wake: Box::new(watch_sleep),
+            settings_path,
+        },
     )
-    .waiting_for_session(ready_rx.clone());
-    let engine = Engine::new(Parts {
-        core: Core::new(settings),
-        events,
-        pages,
-        liker: Arc::new(Hinting::new(web.clone(), hints.clone())),
-        web,
-        library,
-        soloist,
-        hints,
-        saver: Saver::new(settings_path),
-        desktop: Arc::new(LiveDesktop),
-    });
-
-    tokio::spawn(engine.clone().on_playback(to_core_rx));
-    tokio::spawn(engine.clone().on_session(updates_rx, ready));
-    tokio::spawn(engine.clone().on_soloist_health(health_rx));
-    tokio::spawn(engine.clone().on_notices(notices_rx));
-    tokio::spawn(engine.clone().refresh_liked(ready_rx));
-    tokio::spawn(engine.clone().refresh_hashes());
-    let server = tokio::spawn(server::serve(listener, engine.clone()));
+    .await;
     // Media keys, Plasma's widget and the lock screen, on their own thread; the tray.
     let (local_requests, local_rx) = mpsc::channel(16);
     tokio::spawn(engine.clone().on_local_requests(local_rx));
@@ -219,6 +148,7 @@ pub async fn run(socket: PathBuf) -> Result<(), String> {
 mod tests {
     use super::*;
     use crate::engine::testing::{settings, test_engine};
+    use crate::{core::Core, server};
 
     fn mode(path: &Path) -> u32 {
         std::fs::metadata(path).unwrap().permissions().mode() & 0o777

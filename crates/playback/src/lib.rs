@@ -9,6 +9,8 @@ pub mod command;
 pub mod config;
 pub mod error;
 pub mod event;
+#[cfg(feature = "inproc")]
+pub mod inproc;
 pub mod prefs;
 pub mod quality;
 pub mod restart;

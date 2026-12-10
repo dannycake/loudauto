@@ -10,6 +10,11 @@ description = "LOUDAUTO's engine (loudautod): owns playback, MPRIS, the tray and
 name = "loudautod"
 path = "src/main.rs"
 
+[features]
+# `embedded::run_embedded`: the engine inside an app that hosts Soloist in its own process
+# (loudauto-ios), attached to rather than supervised. Off for the desktop.
+embedded = ["playback/inproc"]
+
 [dependencies]
 engine-ipc.workspace = true
 playback.workspace = true

@@ -45,6 +45,19 @@ use tokio::{
 pub const RESTARTING: &str = "The player is restarting.";
 /// The Info notice after the first-session prefs fix.
 pub const LOSSLESS_NOTICE: &str = "Switched the player to lossless; it restarted once.";
+/// The same, for a Soloist in this process: it can't restart without the app.
+pub const LOSSLESS_NEXT_LAUNCH: &str = "Lossless starts with the next launch of LOUDAUTO.";
+
+/// How the engine gets its Soloist.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Launcher {
+    /// A child process it starts, supervises and restarts (the desktop).
+    Spawn,
+    /// One already running in this process, its stderr going to `log` (the iPhone app hosts
+    /// it). It is attached to, never restarted: it lives and dies with the app.
+    #[cfg(feature = "embedded")]
+    Attach { log: std::path::PathBuf },
+}
 
 /// Soloist running this long without stopping is healthy again: the next restart waits
 /// the first backoff (`RestartPolicy::on_healthy`).
@@ -132,6 +145,7 @@ impl Timings {
 #[allow(clippy::too_many_arguments)] // the engine wires each channel on its own
 pub async fn run_soloist(
     cfg: SoloistConfig,
+    launcher: Launcher,
     keys: Arc<dyn KeyCache>,
     connect: Arc<dyn ConnectPlayer>,
     to_core: mpsc::Sender<PlaybackEvent>,
@@ -140,7 +154,7 @@ pub async fn run_soloist(
     wake: watch::Receiver<u64>,
     notices: mpsc::Sender<String>,
 ) {
-    Soloist::new(cfg, keys, connect, to_core, health, wake, notices)
+    Soloist::new(cfg, launcher, keys, connect, to_core, health, wake, notices)
         .run(cmds)
         .await;
     debug!("Soloist supervisor stopped");
@@ -200,6 +214,7 @@ impl Failure {
 
 struct Soloist {
     cfg: SoloistConfig,
+    launcher: Launcher,
     keys: Arc<dyn KeyCache>,
     connect: Arc<dyn ConnectPlayer>,
     to_core: mpsc::Sender<PlaybackEvent>,
@@ -219,8 +234,10 @@ struct Soloist {
 }
 
 impl Soloist {
+    #[allow(clippy::too_many_arguments)]
     fn new(
         cfg: SoloistConfig,
+        launcher: Launcher,
         keys: Arc<dyn KeyCache>,
         connect: Arc<dyn ConnectPlayer>,
         to_core: mpsc::Sender<PlaybackEvent>,
@@ -230,6 +247,7 @@ impl Soloist {
     ) -> Self {
         Soloist {
             cfg,
+            launcher,
             keys,
             connect,
             to_core,
@@ -288,11 +306,26 @@ impl Soloist {
         }
     }
 
+    /// Soloist runs in this process (`Launcher::Attach`): never restarted by the engine.
+    fn in_process(&self) -> bool {
+        match self.launcher {
+            Launcher::Spawn => false,
+            #[cfg(feature = "embedded")]
+            Launcher::Attach { .. } => true,
+        }
+    }
+
     /// Launch Soloist. Commands that come meanwhile are refused (`Restart` only resets
     /// the policy: this is a fresh start already). `None` if `cmds` closed.
     async fn launch(&mut self, cmds: &mut Commands) -> Option<playback::Result<SoloistBackend>> {
-        let keys = self.keys.clone();
-        let launch = SoloistBackend::launch(self.cfg.clone(), &*keys);
+        let (cfg, keys, launcher) = (self.cfg.clone(), self.keys.clone(), self.launcher.clone());
+        let launch = async move {
+            match launcher {
+                Launcher::Spawn => SoloistBackend::launch(cfg, &*keys).await,
+                #[cfg(feature = "embedded")]
+                Launcher::Attach { log } => SoloistBackend::attach(&cfg, &log).await,
+            }
+        };
         tokio::pin!(launch);
         loop {
             tokio::select! {
@@ -332,8 +365,17 @@ impl Soloist {
         }
     }
 
-    /// Soloist failed: ask the policy what now.
+    /// Soloist failed: ask the policy what now. One in this process can't be restarted
+    /// without the app, so it waits for "Try again" (which attaches again).
     fn failed(&mut self, failure: Failure) -> Next {
+        if self.in_process() {
+            warn!("the in-process Soloist went away: {}", failure.message);
+            self.set_health(SoloistHealth::Failed {
+                message: failure.message,
+                log_tail: failure.tail,
+            });
+            return Next::Halt;
+        }
         match self.policy.on_exit(failure.code, std::time::Instant::now()) {
             Decision::RestartAfter(wait) => {
                 self.attempt += 1;
@@ -408,10 +450,16 @@ impl Soloist {
                             // `first_session` is false once the fix has run this engine run.
                             if first_session && self.rewrote_prefs().await {
                                 self.lossless_done = true;
-                                info!("switched Soloist to lossless; restarting it once");
-                                self.stop(backend).await;
-                                let _ = self.notices.send(LOSSLESS_NOTICE.to_string()).await;
-                                return Next::Launch;
+                                if self.in_process() {
+                                    info!("set Soloist to lossless; it takes effect next launch");
+                                    let notice = LOSSLESS_NEXT_LAUNCH.to_string();
+                                    let _ = self.notices.send(notice).await;
+                                } else {
+                                    info!("switched Soloist to lossless; restarting it once");
+                                    self.stop(backend).await;
+                                    let _ = self.notices.send(LOSSLESS_NOTICE.to_string()).await;
+                                    return Next::Launch;
+                                }
                             }
                             ready = true;
                             self.set_health(SoloistHealth::Ready);
@@ -878,6 +926,9 @@ mod tests {
         first_session: bool,
         /// Written to `.device_id` before the start.
         device_id: Option<&'static str>,
+        /// Soloist runs in this process, as on the iPhone: attached to, not launched.
+        #[cfg(feature = "embedded")]
+        attach: bool,
     }
 
     impl Default for Opts {
@@ -890,6 +941,8 @@ mod tests {
                 connect: Arc::new(Recorder::default()),
                 first_session: false,
                 device_id: None,
+                #[cfg(feature = "embedded")]
+                attach: false,
             }
         }
     }
@@ -937,8 +990,21 @@ mod tests {
         let (cmds, cmds_rx) = mpsc::channel(8);
         let (wake, wake_rx) = watch::channel(0);
         let (notices_tx, notices) = mpsc::channel(8);
+        #[cfg(not(feature = "embedded"))]
+        let launcher = Launcher::Spawn;
+        #[cfg(feature = "embedded")]
+        let launcher = if o.attach {
+            // The in-process Soloist is already up: its port written, its log there.
+            std::fs::write(cfg.data_dir.join("ws.port"), ws.port.to_string()).unwrap();
+            let log = dir.path().join("soloist.log");
+            std::fs::write(&log, "").unwrap();
+            Launcher::Attach { log }
+        } else {
+            Launcher::Spawn
+        };
         let mut soloist = Soloist::new(
             cfg,
+            launcher,
             Arc::new(Key),
             o.connect,
             to_core,
@@ -1200,6 +1266,51 @@ mod tests {
         h.signal("KILL");
         let health = h.health_is(|s| matches!(s, Reconnecting { .. })).await;
         assert_eq!(health, reconnecting(1, 1000));
+        h.stop().await;
+    }
+
+    #[cfg(feature = "embedded")]
+    #[tokio::test]
+    async fn attached_exit_is_not_restarted() {
+        let mut h = start(Opts {
+            attach: true,
+            ..Default::default()
+        })
+        .await;
+        h.health_is(|s| *s == Ready).await;
+        h.ws.close_all();
+        h.health_is(|s| matches!(s, Failed { .. })).await;
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert_eq!(h.ws.connections(), 1, "attached again after it went away");
+        assert!(
+            !h.seen
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|s| matches!(s, Reconnecting { .. }))
+        );
+        h.stop().await;
+    }
+
+    #[cfg(feature = "embedded")]
+    #[tokio::test]
+    async fn attached_first_login_says_lossless_next_launch() {
+        let mut h = start(Opts {
+            attach: true,
+            first_session: true,
+            ..Default::default()
+        })
+        .await;
+        h.health_is(|s| *s == Ready).await;
+        assert_eq!(
+            timeout(WAIT, h.notices.recv()).await.unwrap().as_deref(),
+            Some(LOSSLESS_NEXT_LAUNCH)
+        );
+        assert_eq!(h.ws.connections(), 1, "no relaunch in process");
+        let prefs = std::fs::read_to_string(h.data().join(USER_DIR).join("prefs")).unwrap();
+        for (k, v) in QUALITY_PREFS {
+            assert!(prefs.lines().any(|l| l == format!("{k}={v}")), "{prefs}");
+        }
         h.stop().await;
     }
 
@@ -1490,6 +1601,7 @@ mod tests {
         let (notices, _notices) = mpsc::channel(8);
         let task = tokio::spawn(run_soloist(
             cfg,
+            Launcher::Spawn,
             Arc::new(Key),
             Arc::new(Recorder::default()),
             to_core,
